@@ -1,14 +1,21 @@
 name: quran_ustaz
-description: قۇرئان ئۇستازى - يادلاش ۋە باھالاش دىتالى
+description: قۇرئان ئۇستازى - تولۇق قۇرئان ۋە ئاۋاز تونۇش AI دىتالى
 publish_to: 'none'
-version: 1.0.0+1
+version: 2.0.0+3
 
 environment:
-  sdk: '>=3.4.0 <4.0.0'
+  sdk: '>=3.7.0 <4.0.0'
 
 dependencies:
   flutter:
     sdk: flutter
+  shared_preferences: ^2.3.3
+  path_provider: ^2.1.5
+  record: ^6.1.2
+  whisper_ggml: ^2.14.1
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/quran_pages.json
+    - assets/ggml-tiny.bin
