@@ -138,6 +138,12 @@ jobs:
           print("AndroidManifest hardened with RECORD_AUDIO only.")
           EOF
 
+      - name: Accept Android SDK Licenses & Install NDK 29
+        run: |
+          SDK_MGR=$(command -v sdkmanager || find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager | head -n 1)
+          yes | "$SDK_MGR" --licenses > /dev/null 2>&1 || true
+          yes | "$SDK_MGR" "ndk;29.0.13113456"
+
       - name: Install packages
         run: flutter pub get
 
