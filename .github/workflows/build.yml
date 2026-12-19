@@ -1,151 +1,21 @@
-name: Build Quran Ustaz APK
+name: quran_ustaz
+description: قۇرئان ئۇستازى - تولۇق قۇرئان ۋە ئاۋاز تونۇش AI دىتالى
+publish_to: 'none'
+version: 2.0.0+3
 
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
+environment:
+  sdk: '>=3.7.0 <4.0.0'
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+dependencies:
+  flutter:
+    sdk: flutter
+  shared_preferences: ^2.3.3
+  path_provider: ^2.1.5
+  record: ^6.1.2
+  whisper_ggml: ^2.14.1
 
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: 'stable'
-          cache: true
-
-      - name: Initialize Android project if missing
-        run: |
-          if [ ! -d "android" ]; then
-            mkdir -p _backup
-            cp -r lib pubspec.yaml _backup/
-            flutter create --org com.quranustaz --project-name quran_ustaz --platforms=android .
-            rm -rf lib pubspec.yaml test
-            cp -r _backup/lib _backup/pubspec.yaml .
-            rm -rf _backup
-          fi
-
-      - name: Download Full Offline Quran (604 Pages) & Quran AI Model
-        run: |
-          mkdir -p assets
-          python3 - << 'EOF'
-          import json, urllib.request, pathlib
-
-          url = "https://api.alquran.cloud/v1/quran/quran-uthmani"
-          req = urllib.request.Request(url, headers={"User-Agent": "QuranUstazBuilder/1.0"})
-          with urllib.request.urlopen(req, timeout=60) as resp:
-              raw = json.loads(resp.read().decode("utf-8"))
-
-          pages_map = {}
-          for surah in raw["data"]["surahs"]:
-              s_num = surah["number"]
-              s_name = surah["name"]
-              for ayah in surah["ayahs"]:
-                  p_num = ayah["page"]
-                  if p_num not in pages_map:
-                      pages_map[p_num] = {
-                          "page": p_num,
-                          "juz": ayah["juz"],
-                          "surah": s_name,
-                          "surahNumber": s_num,
-                          "ayahs": []
-                      }
-                  pages_map[p_num]["ayahs"].append({
-                      "num": ayah["numberInSurah"],
-                      "surah": s_name,
-                      "text": ayah["text"]
-                  })
-
-          pages_list = [pages_map[k] for k in sorted(pages_map.keys())]
-          pathlib.Path("assets/quran_pages.json").write_text(
-              json.dumps(pages_list, ensure_ascii=False, separators=(",", ":")),
-              encoding="utf-8"
-          )
-          print(f"Downloaded {len(pages_list)} Quran pages.")
-          EOF
-
-          curl -fSL --retry 5 --retry-delay 3 -o assets/ggml-tiny.bin \
-            "https://huggingface.co/ram-a-dhan/tarteel-whisper-quran-ggml/resolve/main/tarteel-ai-whisper-tiny-ar-quran-ggml-q8_0.bin"
-
-      - name: Configure Android SDK & Harden Permissions
-        run: |
-          python3 - << 'EOF'
-          import pathlib, re
-
-          for gradle_path in ["android/app/build.gradle.kts", "android/app/build.gradle"]:
-              gp = pathlib.Path(gradle_path)
-              if gp.exists():
-                  txt = gp.read_text(encoding="utf-8")
-                  txt = txt.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
-                  txt = txt.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 24")
-                  gp.write_text(txt, encoding="utf-8")
-
-          p = pathlib.Path("android/app/src/main/AndroidManifest.xml")
-          xml = p.read_text(encoding="utf-8")
-
-          if 'xmlns:tools=' not in xml:
-              xml = re.sub(
-                  r'<manifest\b',
-                  '<manifest xmlns:tools="http://schemas.android.com/tools"',
-                  xml,
-                  count=1
-              )
-
-          blocked = [
-              "android.permission.INTERNET",
-              "android.permission.ACCESS_NETWORK_STATE",
-              "android.permission.CAMERA",
-              "android.permission.ACCESS_FINE_LOCATION",
-              "android.permission.ACCESS_COARSE_LOCATION",
-              "android.permission.ACCESS_BACKGROUND_LOCATION",
-              "android.permission.READ_CONTACTS",
-              "android.permission.READ_EXTERNAL_STORAGE",
-              "android.permission.WRITE_EXTERNAL_STORAGE",
-          ]
-
-          for perm in blocked + ["android.permission.RECORD_AUDIO"]:
-              xml = re.sub(
-                  rf'\s*<uses-permission[^>]*android:name="{re.escape(perm)}"[^>]*/>\s*',
-                  '\n',
-                  xml
-              )
-
-          perm_lines = ['    <uses-permission android:name="android.permission.RECORD_AUDIO" />']
-          for perm in blocked:
-              perm_lines.append(f'    <uses-permission android:name="{perm}" tools:node="remove" />')
-          perm_block = "\n".join(perm_lines)
-
-          xml = xml.replace('<application', f'{perm_block}\n\n    <application', 1)
-
-          if 'android:allowBackup=' not in xml:
-              xml = xml.replace(
-                  '<application',
-                  '<application\n        android:allowBackup="false"\n        android:usesCleartextTraffic="false"',
-                  1
-              )
-
-          p.write_text(xml, encoding="utf-8")
-          print("AndroidManifest hardened with RECORD_AUDIO only.")
-          EOF
-
-      - name: Install packages
-        run: flutter pub get
-
-      - name: Build Secured APK
-        run: flutter build apk --release --obfuscate --split-debug-info=build/debug-info
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: quran-ustaz-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/quran_pages.json
+    - assets/ggml-tiny.bin
