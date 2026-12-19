@@ -1,0 +1,48 @@
+name: Build Quran Ustaz APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Initialize Android project if missing
+        run: |
+          if [ ! -d "android" ]; then
+            mkdir -p _backup
+            cp -r lib pubspec.yaml _backup/
+            flutter create --org com.quranustaz --project-name quran_ustaz --platforms=android .
+            rm -rf lib pubspec.yaml test
+            cp -r _backup/lib _backup/pubspec.yaml .
+            rm -rf _backup
+          fi
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: quran-ustaz-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
