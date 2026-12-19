@@ -35,11 +35,11 @@ jobs:
             rm -rf _backup
           fi
 
-      - name: Download Full Offline Quran (604 Pages) & Quran AI Model
+      - name: Download Quran Data, Fast Zipformer Model & Generate Alert Tone
         run: |
           mkdir -p assets
           python3 - << 'EOF'
-          import json, urllib.request, pathlib
+          import json, urllib.request, pathlib, math, struct, wave
 
           url = "https://api.alquran.cloud/v1/quran/quran-uthmani"
           req = urllib.request.Request(url, headers={"User-Agent": "QuranUstazBuilder/1.0"})
@@ -71,11 +71,25 @@ jobs:
               json.dumps(pages_list, ensure_ascii=False, separators=(",", ":")),
               encoding="utf-8"
           )
-          print(f"Downloaded {len(pages_list)} Quran pages.")
+
+          with wave.open("assets/alert.wav", "wb") as wf:
+              wf.setnchannels(1)
+              wf.setsampwidth(2)
+              wf.setframerate(16000)
+              frames = []
+              total = int(16000 * 0.18)
+              for i in range(total):
+                  env = min(1.0, i / 200.0) * max(0.0, 1.0 - (i / total))
+                  val = int(18000 * env * math.sin(2 * math.pi * 660 * i / 16000))
+                  frames.append(struct.pack("<h", val))
+              wf.writeframes(b"".join(frames))
+          print("Quran JSON and alert.wav created.")
           EOF
 
-          curl -fSL --retry 5 --retry-delay 3 -o assets/ggml-tiny.bin \
-            "https://huggingface.co/ram-a-dhan/tarteel-whisper-quran-ggml/resolve/main/tarteel-ai-whisper-tiny-ar-quran-ggml-q8_0.bin"
+          curl -fSL --retry 5 --retry-delay 3 -o assets/model.int8.onnx \
+            "https://huggingface.co/Abdou/quran-asr-small/resolve/main/model.int8.onnx"
+          curl -fSL --retry 5 --retry-delay 3 -o assets/tokens.txt \
+            "https://huggingface.co/Abdou/quran-asr-small/resolve/main/tokens.txt"
 
       - name: Configure Android SDK & Harden Permissions
         run: |
@@ -135,23 +149,21 @@ jobs:
               )
 
           p.write_text(xml, encoding="utf-8")
-          print("AndroidManifest hardened with RECORD_AUDIO only.")
           EOF
 
-      - name: Accept Android SDK Licenses & Install NDK 29
+      - name: Accept Android SDK Licenses
         run: |
           SDK_MGR=$(command -v sdkmanager || find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager | head -n 1)
           yes | "$SDK_MGR" --licenses > /dev/null 2>&1 || true
-          yes | "$SDK_MGR" "ndk;29.0.13113456"
 
       - name: Install packages
         run: flutter pub get
 
-      - name: Build Secured APK
-        run: flutter build apk --release --obfuscate --split-debug-info=build/debug-info
+      - name: Build Fast Secured ARM64 APK
+        run: flutter build apk --release --split-per-abi --obfuscate --split-debug-info=build/debug-info
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: quran-ustaz-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
